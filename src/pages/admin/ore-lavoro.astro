@@ -78,3 +78,117 @@ const staffSelezionato = dati?.staff_id ?? staff[0]?.id ?? null;
         />
     </div>
 </Layout>
+
+<style is:global>
+    /* Rapporto stampabile (#stampa-rapporto, dentro OreLavoro.svelte): nascosto
+       a schermo, isolato dal resto della pagina in stampa. Stesso schema della
+       stampa dell'orario in scuola-tennis.astro. */
+    #stampa-rapporto {
+        display: none;
+    }
+
+    @media print {
+        @page {
+            size: portrait;
+            margin: 12mm;
+        }
+
+        #stampa-rapporto {
+            display: block;
+        }
+
+        body * {
+            visibility: hidden;
+            height: 0 !important;
+            overflow: hidden !important;
+        }
+
+        #stampa-rapporto,
+        #stampa-rapporto * {
+            visibility: visible;
+            height: auto !important;
+            overflow: visible !important;
+        }
+
+        #stampa-rapporto {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            color: black;
+            background: white;
+            font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+            font-size: 9.5pt;
+        }
+
+        #stampa-rapporto * {
+            font-family: inherit;
+        }
+
+        #stampa-rapporto .sr-titolo {
+            font-size: 16pt;
+            font-weight: 900;
+            margin: 0 0 2mm;
+        }
+
+        #stampa-rapporto .sr-periodo {
+            font-weight: 700;
+            margin: 0 0 4mm;
+        }
+
+        #stampa-rapporto .sr-righe {
+            border-collapse: collapse;
+            margin: 0 0 6mm;
+            width: 100%;
+        }
+
+        #stampa-rapporto .sr-righe thead th {
+            border-bottom: 1.5pt solid black;
+            text-align: left;
+            font-weight: 900;
+        }
+
+        #stampa-rapporto .sr-righe th,
+        #stampa-rapporto .sr-righe td {
+            padding: 0.7mm 2.5mm 0.7mm 0;
+            vertical-align: top;
+            white-space: nowrap;
+        }
+
+        /* Dettagli: l'ultima colonna prende lo spazio che resta e va a capo. */
+        #stampa-rapporto .sr-righe th:last-child,
+        #stampa-rapporto .sr-righe td:last-child {
+            width: 100%;
+            white-space: normal;
+            padding-right: 0;
+        }
+
+        #stampa-rapporto .sr-righe tr {
+            break-inside: avoid;
+        }
+
+        #stampa-rapporto .sr-nuovo-giorno td {
+            border-top: 0.5pt solid #999;
+        }
+
+        #stampa-rapporto .sr-num {
+            text-align: right;
+        }
+
+        #stampa-rapporto .sr-note {
+            font-style: italic;
+        }
+
+        #stampa-rapporto .sr-totale th,
+        #stampa-rapporto .sr-totale td {
+            border-top: 1.5pt solid black;
+            padding-top: 1.5mm;
+            text-align: left;
+            font-weight: 900;
+        }
+
+        #stampa-rapporto .sr-totale td.sr-num {
+            text-align: right;
+        }
+    }
+</style>

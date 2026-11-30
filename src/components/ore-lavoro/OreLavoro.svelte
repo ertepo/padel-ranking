@@ -12,11 +12,12 @@
   import EccezioneModal, { type ProspettoEccezione } from './EccezioneModal.svelte';
   import ImpegnoModal, { type ProspettoImpegno } from './ImpegnoModal.svelte';
   import {
-    GIORNI_BREVI, addGiorni, addMesi, fmtData, fmtDurata, fmtFascia, fmtGiornoMese, fmtMese, fmtSettimana, fmtSettimanaBreve, giorniSettimana, lunediDi,
+    GIORNI_BREVI, MESI, addGiorni, addMesi, fmtData, fmtDurata, fmtFascia, fmtGiornoMese, fmtMese, fmtSettimana, fmtSettimanaBreve, giorniSettimana, isoDow, lunediDi,
     minutiToTime, oggiRoma, primoDelMese, timeToMinuti, ultimoDelMese,
   } from '../../lib/time-grid';
   import { affiancatoDi, segmentiPeriodo, type Segmento } from '../../lib/ore-lavoro/segmenti';
   import { riassuntoGiorno, type RiassuntoGiorno } from '../../lib/ore-lavoro/mese';
+  import { fmtMomento, periodoContato } from '../../lib/ore-lavoro/rapporto';
   import {
     ATTIVITA, CLUB, COLORI, COLORI_IMPEGNO, coloreDi, type Club, type DatiPeriodo, type Eccezione, type Impegno, type Staff,
   } from '../../lib/ore-lavoro/types';
@@ -249,6 +250,10 @@
       /* archiviazione non disponibile */
     }
   }
+
+  // Rapporto delle ore da farsi pagare: da quando a quando si è contato.
+  const righeRapporto = $derived(correnti?.daPagare?.righe ?? []);
+  const contato = $derived(periodoContato(righeRapporto));
 
   const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
   let salvandoPagamento = $state(false);
@@ -842,8 +847,16 @@
         {@const dp = correnti.daPagare}
         <section class="club-card bg-white p-4 sm:p-5">
           <h2 class="mb-1 text-2xl font-black">Da farsi pagare</h2>
-          <p class="mb-3 text-sm font-bold text-slate-600">
-            Dall'ultimo pagamento, {fmtData(dp.dal)}, a oggi{club ? ` · ${CLUB[club]}` : ''}
+          <p class="text-sm font-bold text-slate-600">
+            Dall'ultimo pagamento, {fmtData(dp.dal)}{club ? ` · ${CLUB[club]}` : ''}
+          </p>
+          <p class="mb-3 text-sm font-bold">
+            {#if contato}
+              Ore contate da <span class="font-black">{fmtMomento(contato.dal, contato.inizio)}</span>
+              a <span class="font-black">{fmtMomento(contato.al, contato.fine)}</span>
+            {:else if dp.righe}
+              Nessuna ora contata finora.
+            {/if}
           </p>
           <dl class="space-y-1 font-bold">
             <div class="ol-riga text-lg font-black"><dt>Lavorate</dt><span class="ol-dots"></span><dd>{fmtDurata(dp.minuti_lavorati)}</dd></div>
@@ -873,6 +886,12 @@
               Segna pagamento
             </button>
           </div>
+
+          {#if dp.righe && !kiosk}
+            <button type="button" class="club-btn mt-3 w-full px-4 py-2 uppercase" onclick={() => window.print()}>
+              Stampa rapporto
+            </button>
+          {/if}
 
           {#if correnti.pagamenti?.length}
             <ul class="mt-3 space-y-1 text-sm font-bold">
@@ -956,6 +975,54 @@
         }
       : undefined}
   />
+{/if}
+
+<!-- Rapporto da stampare (o salvare in PDF): nascosto a schermo, vedi ore-lavoro.astro. -->
+{#if tennista && !kiosk && correnti?.daPagare?.righe}
+  {@const dp = correnti.daPagare}
+  <div id="stampa-rapporto" aria-hidden="true">
+    <h1 class="sr-titolo">Ore di lavoro — {selezionato?.nome ?? ''}{club ? ` · ${CLUB[club]}` : ''}</h1>
+    <p class="sr-periodo">
+      {#if contato}
+        Ore contate da {fmtMomento(contato.dal, contato.inizio)} a {fmtMomento(contato.al, contato.fine)}
+      {:else}
+        Nessuna ora contata
+      {/if}
+    </p>
+    <table class="sr-righe">
+      <thead>
+        <tr><th colspan="3">Giorno</th><th>Dalle</th><th>Alle</th><th class="sr-num">Ore</th><th>Dettagli</th></tr>
+      </thead>
+      <tbody>
+        {#each righeRapporto as r, i (i)}
+          <tr class:sr-nuovo-giorno={i > 0 && righeRapporto[i - 1].data !== r.data}>
+            <td>{GIORNI_BREVI[isoDow(r.data) - 1]}</td>
+            <td class="sr-num">{Number(r.data.slice(8, 10))}</td>
+            <td>{MESI[Number(r.data.slice(5, 7)) - 1]}</td>
+            <td>{minutiToTime(r.inizio)}</td>
+            <td>{minutiToTime(r.fine)}</td>
+            <td class="sr-num">{fmtDurata(r.fine - r.inizio)}</td>
+            <td>
+              {#if r.tipo === 'assente'}
+                <strong>ASSENTE</strong>{r.sostituto_id ? ` sostituito da ${nomeDi.get(r.sostituto_id) ?? '?'}` : ''}
+              {:else if r.tipo === 'extra'}
+                {r.assente_id ? `sostituzione di ${nomeDi.get(r.assente_id) ?? '?'}` : 'ora extra'}
+              {/if}
+              {#if r.note}<span class="sr-note">{r.tipo === 'lavorato' ? '' : ' · '}note: {r.note}</span>{/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+      <!-- Il totale nella stessa tabella, così sta sotto la colonna delle ore. -->
+      <tfoot>
+        <tr class="sr-totale">
+          <th colspan="5">Lavorate</th>
+          <td class="sr-num">{fmtDurata(dp.minuti_lavorati)}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
 {/if}
 
 {#if impegno}

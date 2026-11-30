@@ -1,6 +1,8 @@
 // Tipi condivisi tra API e componenti delle ore di lavoro. Date "AAAA-MM-GG",
 // orari "HH:MM" o "HH:MM:SS" come li restituisce Postgres.
 
+import type { RigaRapporto } from './rapporto';
+
 export type Ruolo = 'maestro' | 'collaboratore';
 export type Club = 'cingoli' | 'poggio';
 export type Attivita = 'tennis' | 'atletica';
@@ -102,6 +104,8 @@ export interface DaPagare {
   minuti_lavorati: number;
   minuti_sostituzioni: number;
   minuti_assenza: number;
+  /** I turni del periodo, uno per riga (per il rapporto da stampare). */
+  righe?: RigaRapporto[];
 }
 
 /** Un turno dell'orario ricorrente. giorno_settimana: 1=lunedì ... 7=domenica. */

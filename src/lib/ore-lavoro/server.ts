@@ -2,6 +2,7 @@
 // vengono sempre dalle funzioni SQL della migrazione 20261123_ore_lavoro.sql.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isIsoDate, oggiRoma } from '../time-grid.ts';
+import { righeRapporto } from './rapporto.ts';
 import type { Club, DaPagare, DatiPeriodo, PeriodoOrario, Eccezione, GiornoOre, Impegno, Pagamento, RiepilogoOre, Staff, TurnoPrevisto } from './types';
 
 export const MAX_GIORNI_PERIODO = 400;
@@ -162,10 +163,26 @@ async function caricaPagamenti(
   const pagamenti = (data ?? []) as Pagamento[];
   const oggi = oggiRoma();
   const dal = pagamenti[0]?.data;
-  if (!dal || dal > oggi) return { pagamenti, daPagare: dal ? { dal, al: oggi, minuti_previsti: 0, minuti_lavorati: 0, minuti_sostituzioni: 0, minuti_assenza: 0 } : null };
-  const giorni = await supabase.rpc('work_hours_daily', { p_staff: staffId, p_dal: dal, p_al: oggi, p_club: club });
-  if (giorni.error) throw new Error(giorni.error.message);
-  const somma = (k: keyof GiornoOre) => ((giorni.data ?? []) as GiornoOre[]).reduce((t, g) => t + Number(g[k] ?? 0), 0);
+  if (!dal || dal > oggi) {
+    return { pagamenti, daPagare: dal ? { dal, al: oggi, minuti_previsti: 0, minuti_lavorati: 0, minuti_sostituzioni: 0, minuti_assenza: 0, righe: [] } : null };
+  }
+  // I turni e le eccezioni della persona nel periodo, per l'elenco del rapporto.
+  let queryEccezioni = supabase
+    .from('work_exceptions')
+    .select('*')
+    .gte('data', dal)
+    .lte('data', oggi)
+    .or(`assente_id.eq.${staffId},sostituto_id.eq.${staffId}`);
+  if (club) queryEccezioni = queryEccezioni.eq('club', club);
+  const [giorni, previsti, eccezioni] = await Promise.all([
+    supabase.rpc('work_hours_daily', { p_staff: staffId, p_dal: dal, p_al: oggi, p_club: club }),
+    supabase.rpc('work_planned_intervals', { p_staff: staffId, p_dal: dal, p_al: oggi, p_club: club }),
+    queryEccezioni,
+  ]);
+  for (const r of [giorni, previsti, eccezioni]) if (r.error) throw new Error(r.error.message);
+  const delGiorno = (giorni.data ?? []) as GiornoOre[];
+  const somma = (k: keyof GiornoOre) => delGiorno.reduce((t, g) => t + Number(g[k] ?? 0), 0);
+  const noteGiorno = new Map(delGiorno.filter((g) => g.nota_giorno).map((g) => [g.data, g.nota_giorno as string]));
   return {
     pagamenti,
     daPagare: {
@@ -175,6 +192,7 @@ async function caricaPagamenti(
       minuti_lavorati: somma('minuti_lavorati'),
       minuti_sostituzioni: somma('minuti_sostituzioni'),
       minuti_assenza: somma('minuti_assenza'),
+      righe: righeRapporto(staffId, (previsti.data ?? []) as TurnoPrevisto[], (eccezioni.data ?? []) as Eccezione[], noteGiorno),
     },
   };
 }
